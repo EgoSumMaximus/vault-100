@@ -1,6 +1,16 @@
 # The Vault 100: live
 
-101 paper-trading bots (10 strategies × 10 versions + a Buy and Hold benchmark) trading real BTC-USD prices from Coinbase on 15-minute candles, around the clock. Fake money: $50 each, 0.15% cost per trade.
+100 independent paper-trading agents plus a Buy and Hold benchmark, trading real BTC-USD prices from Coinbase on 15-minute candles. Fake money: $50 each, 0.15% cost per trade, about 10% a year on borrowed money and shorts.
+
+## The agents
+
+On every closed candle each agent:
+
+1. asks four analysts (trend, momentum, breakout, reversion) for a reading from -1 (sell) to +1 (buy);
+2. scores each analyst on whether its last call was right, and trusts the ones that have been right lately;
+3. lets its risk manager turn that conviction into a position: long or short, sized by conviction, its risk level and current volatility, up to all in at the maximum leverage, with a stop-loss and a cool-down after a stop.
+
+Every agent has its own random lookbacks, patience, stop distance and memory. The 100 are split into 10 risk levels of 10, from Timid (at most 10% of all in) to All-in. Before live trading, each agent studies the warm-up candles without trading. Code: `lib/engine.js`.
 
 ## How it runs
 
@@ -21,11 +31,11 @@
 
 | Variable | Default | What it does |
 |---|---|---|
-| `VAULT_ESCAPE_PCT` | 20 | Escape line, % gain |
-| `VAULT_ELIMINATE_PCT` | 30 | Elimination line, % loss |
-| `VAULT_SEED` | 7 | Seed for the Coin Flippers |
+| `VAULT_ESCAPE_PCT` | 10 | Escape line, % gain |
+| `VAULT_ELIMINATE_PCT` | 10 | Elimination line, % loss |
+| `VAULT_MAX_LEVERAGE` | 3 | "All in": the most an agent can hold, as a multiple of its money |
 | `RESET_KEY` | none | Set it to allow `POST /api/reset?key=...`, which wipes the run |
 
-These only apply when a new run starts.
+These only apply when a new run starts. Changing the engine's version number (`V` in `lib/engine.js`) also starts a new run.
 
 Nothing here is financial advice. Past results don't predict future ones.

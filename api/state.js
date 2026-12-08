@@ -3,7 +3,7 @@
 // it first trades every missed candle and saves the result. Anything that calls this
 // URL keeps the Vault up to date: the page, cron-job.org, or Vercel's daily cron.
 import { getRedis, KEY, LOCK } from "../lib/db.js";
-import { init, advance, isDue, publicDefs, famNames } from "../lib/engine.js";
+import { V, init, advance, isDue, publicDefs, famNames, analystNames } from "../lib/engine.js";
 
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
@@ -14,6 +14,7 @@ export default async function handler(req, res) {
 
   const now = Date.now() / 1000;
   let state = await redis.get(KEY);
+  if (state && state.v !== V) state = null; // the rules changed: start a fresh run
   let note = null, added = 0;
 
   if (!state || isDue(state, now)) {
@@ -23,9 +24,8 @@ export default async function handler(req, res) {
       try {
         if (!state) {
           state = await init(now, {
-            seed: +process.env.VAULT_SEED || 7,
-            tgt: +process.env.VAULT_ESCAPE_PCT || 20,
-            los: +process.env.VAULT_ELIMINATE_PCT || 30,
+            tgt: +process.env.VAULT_ESCAPE_PCT || 10,
+            los: +process.env.VAULT_ELIMINATE_PCT || 10,
             gran: +process.env.VAULT_CANDLE_SECONDS || 900,
           });
         }
@@ -40,5 +40,5 @@ export default async function handler(req, res) {
   }
 
   if (!state) return res.status(503).json({ error: note || "The Vault is starting up. Try again in a minute." });
-  res.status(200).json({ now: Math.floor(now), added, note, defs: publicDefs(), fams: famNames(), state });
+  res.status(200).json({ now: Math.floor(now), added, note, defs: publicDefs(), fams: famNames(), analysts: analystNames(), state });
 }
