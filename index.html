@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The Vault 100: live paper trading</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@700&display=swap">
+<style>
+:root{
+  --bg:#ece3cf;--surface:#f7f1e2;--ink:#2a2118;--muted:#6f6350;--line:#cfc2a4;
+  --torch:#b4540a;--ok:#2f7d4f;--bad:#b3392f;--track:#ddd1b3;--blue:#3d5f8f;
+  box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#17141a;--surface:#221e27;--ink:#ece3cf;--muted:#a69a84;--line:#392f3c;
+  --torch:#f0a24a;--ok:#5fd08a;--bad:#ff7a6b;--track:#2e2833;--blue:#8fb2e6;}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1100px;margin:0 auto;padding:20px 16px 48px}
+h1{font:700 32px/1.1 Alegreya,Georgia,serif;margin:0 0 6px}
+h2{font:700 21px Alegreya,Georgia,serif;margin:24px 0 8px}
+.sub{color:var(--muted);margin:0 0 14px;max-width:66ch}
+.warn{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--torch);border-radius:8px;padding:10px 14px;margin:0 0 14px;font-size:14px;max-width:80ch}
+.live{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.dot.on{background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 25%,transparent)}
+.chart{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px}
+canvas{width:100%;height:160px;display:block}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:6px}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
+.stat{display:flex;justify-content:space-between;color:var(--muted);font-size:13px;margin:6px 2px 10px;gap:10px;flex-wrap:wrap}
+.msg{color:var(--muted);font-size:13px;margin:0 0 14px}
+.sumrow{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:0 0 6px}
+@media (min-width:760px){.sumrow{grid-template-columns:repeat(5,1fr)}}
+.sbox{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.sbox small{display:block;color:var(--muted);font-size:12px}
+.sbox b{font:700 20px Alegreya,Georgia,serif;font-variant-numeric:tabular-nums}
+.pos{color:var(--ok)}.neg{color:var(--bad)}
+.scroll{max-height:70vh;overflow:auto;border-radius:10px;border:1px solid var(--line)}
+.gscroll{max-height:none;padding:8px;background:var(--surface)}
+.frow{display:grid;grid-template-columns:130px repeat(10,minmax(86px,1fr));gap:6px;margin-bottom:6px;min-width:1010px}
+.fh{display:flex;flex-direction:column;justify-content:center;gap:2px;font-size:13px;padding-right:6px}
+.fh b{font:700 16px Alegreya,Georgia,serif}
+.fh small{color:var(--muted)}
+.cell{display:flex;flex-direction:column;align-items:center;border:1px solid var(--line);border-radius:8px;padding:5px 3px;font-variant-numeric:tabular-nums;text-align:center;line-height:1.25}
+.cell i{font-style:normal;font-size:11px;color:var(--muted)}
+.cell b{font-size:14px}.cell span{font-size:12px}.cell small{font-size:10px;color:var(--muted)}
+.cell.dead{opacity:.5}.cell.escaped{border-color:var(--ok);border-width:2px}
+table{width:100%;border-collapse:collapse;background:var(--surface);font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:6px 10px;text-align:right;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child,th:nth-child(2),td:nth-child(2){text-align:left}
+th{color:var(--muted);font-weight:600;font-size:12px;position:sticky;top:0;background:var(--surface)}
+tr.bm td{font-weight:700;background:var(--track)}
+tr.dead td{opacity:.55}
+.foot{margin-top:22px;color:var(--muted);font-size:13px;max-width:74ch}
+</style>
+</head>
+<body>
+<main>
+  <h1>The Vault 100: live</h1>
+  <p class="sub">One hundred bots: ten strategies, ten versions of each, plus a Buy and Hold benchmark. Each paper trades real Bitcoin prices with a fake $50, on 15-minute candles, around the clock. Escape at $60, eliminated at $35.</p>
+  <p class="warn"><b>How to read this.</b> With 100 bots, a few will look brilliant by luck alone. The ten Coin Flippers show how far luck can go. A bot only matters if it beats Buy and Hold <i>and</i> the luck range, and keeps doing it over days, not hours.</p>
+
+  <div class="stat"><span class="live"><span class="dot" id="dot"></span><span id="s1">Loading…</span></span><span id="s2"></span></div>
+  <div class="chart"><canvas id="cv" aria-label="Bitcoin price: warm-up history then live" role="img"></canvas>
+    <div class="legend"><span><i style="background:var(--muted)"></i>Warm-up (no trading)</span><span><i style="background:var(--torch)"></i>Live trading</span></div></div>
+  <p class="msg" id="msg"></p>
+
+  <div class="sumrow" id="sum"></div>
+  <p class="msg">“Beating it” compares each bot with Buy and Hold at the same size, so a bot that only bets 30% is measured against holding 30% Bitcoin.</p>
+
+  <h2>Returns over time</h2>
+  <div class="chart"><canvas id="cv2" aria-label="Buy and Hold, median bot and best bot returns over time" role="img"></canvas>
+    <div class="legend"><span><i style="background:var(--blue)"></i>Buy and Hold</span><span><i style="background:var(--muted)"></i>Median bot</span><span><i style="background:var(--ok)"></i>Best bot</span><span><i style="background:var(--bad)"></i>Worst bot</span></div></div>
+
+  <h2>The grid</h2>
+  <p class="msg">One row per strategy, one cell per version. Green means up, red means down.</p>
+  <div class="scroll gscroll"><div id="gridwrap"></div></div>
+
+  <h2>All bots, best first</h2>
+  <div class="scroll"><table id="all"><thead><tr><th>#</th><th>Bot</th><th>Value</th><th>Return</th><th>vs B&amp;H*</th><th>Worst dip</th><th>Trades</th><th>Status</th></tr></thead><tbody></tbody></table></div>
+  <p class="msg">* Return minus Buy and Hold's return at the bot's size.</p>
+
+  <p class="foot">Prices come from Coinbase’s public BTC-USD data. Every trade is simulated with fake money and costs 0.15% for fees and slippage. The bots trade on the server whenever a 15-minute candle closes, whether or not anyone has this page open. Past results don’t predict future ones, and nothing here is financial advice.</p>
+</main>
+
+<script>
+const START=50;
+const $=s=>document.querySelector(s);
+const avg=a=>a.reduce((x,y)=>x+y,0)/a.length,last=h=>h[h.length-1];
+const pc=x=>(x>=0?"+":"")+x.toFixed(1)+"%",cls=x=>x>0.05?"pos":x<-0.05?"neg":"";
+const ret=b=>(b.equity/START-1)*100;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const when=t=>new Date(t*1000).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+let data=null;
+
+async function load(){
+  try{
+    const r=await fetch("/api/state",{cache:"no-store"});
+    const j=await r.json();
+    if(!r.ok)throw new Error(j.error||("HTTP "+r.status));
+    data=j;draw();
+  }catch(e){
+    $("#dot").className="dot";
+    $("#msg").textContent="Couldn’t reach the Vault: "+e.message+" Retrying in a minute.";
+  }
+}
+
+function draw(){
+  const {state:st,defs,fams,note,now}=data;
+  const bots=st.bots.map((b,i)=>({...b,def:defs[i]}));
+  const bm=bots[0],bmR=ret(bm),field=bots.slice(1),R=field.map(ret).sort((a,b)=>a-b);
+  const adj=b=>ret(b)-bmR*b.def.size;
+  const fresh=now-last(st.times)<3*st.gran;
+  $("#dot").className="dot"+(fresh?" on":"");
+  $("#s1").textContent=(fresh?"Live":"Waiting for data")+" · "+st.liveCount+" live candles traded since "+when(st.startedAt);
+  $("#s2").textContent="BTC $"+Math.round(st.livePrice).toLocaleString()+" · last candle "+when(last(st.times)+st.gran);
+  $("#msg").textContent=note||("Checked "+new Date(now*1000).toLocaleTimeString()+". This page refreshes every minute.");
+
+  const beat=field.filter(b=>adj(b)>0.0001).length,med=R[Math.floor(R.length/2)];
+  const flips=field.filter(b=>b.def.fam==="Coin Flipper").map(ret);
+  const box=(t,v,c)=>'<div class="sbox"><small>'+t+'</small><b class="'+(c||"")+'">'+v+'</b></div>';
+  $("#sum").innerHTML=box("Buy and Hold",pc(bmR),cls(bmR))+box("Bots beating it",beat+" of 100")+box("Median bot",pc(med),cls(med))+
+    box("Best / worst",pc(last(R))+" / "+pc(R[0]))+box("Luck range (coin flips)",pc(Math.min(...flips))+" to "+pc(Math.max(...flips)));
+
+  const tint=r=>{const a=Math.min(1,Math.abs(r)/4)*0.55;return r>=0?"rgba(47,125,79,"+a+")":"rgba(179,57,47,"+a+")"};
+  $("#gridwrap").innerHTML=fams.map(F=>{
+    const g=field.filter(b=>b.def.fam===F),r=g.map(ret),nb=g.filter(b=>adj(b)>0.0001).length;
+    return '<div class="frow"><div class="fh"><b>'+esc(F)+'</b><span class="'+cls(avg(r))+'">avg '+pc(avg(r))+'</span><small>'+nb+' of 10 beat B&amp;H</small></div>'+
+      g.map(b=>{const x=ret(b),st2=b.status==="escaped"?" escaped":b.status==="dead"?" dead":"";
+        return '<div class="cell'+st2+'" style="background:'+tint(x)+'" title="'+esc(b.def.name)+' · '+b.trades+' trades"><i>'+esc(b.def.s)+'</i><b>$'+b.equity.toFixed(2)+'</b><span>'+pc(x)+'</span><small>'+b.trades+' trade'+(b.trades===1?'':'s')+(st2?' · '+(b.status==="dead"?'out':'escaped'):'')+'</small></div>'}).join("")+'</div>'}).join("");
+
+  const order=[...field].sort((a,b)=>b.equity-a.equity);
+  $("#all tbody").innerHTML='<tr class="bm"><td>–</td><td>Buy and Hold (benchmark)</td><td>$'+bm.equity.toFixed(2)+'</td><td>'+pc(bmR)+'</td><td>–</td><td>'+pc(bm.dd*100)+'</td><td>'+bm.trades+'</td><td>Benchmark</td></tr>'+
+    order.map((b,i)=>{const r=ret(b),v=adj(b);
+      return '<tr class="'+(b.status==="dead"?"dead":"")+'"><td>'+(i+1)+'</td><td>'+esc(b.def.name)+' <small style="color:var(--muted)">'+esc(b.def.fam)+'</small></td><td>$'+b.equity.toFixed(2)+'</td><td class="'+cls(r)+'">'+pc(r)+'</td><td class="'+cls(v)+'">'+(v>=0?"+":"")+v.toFixed(1)+'</td><td>'+pc(b.dd*100)+'</td><td>'+b.trades+'</td><td>'+(b.status==="escaped"?"Escaped · candle "+b.doneAt:b.status==="dead"?"Eliminated · candle "+b.doneAt:"Trapped")+'</td></tr>'}).join("");
+  charts();
+}
+
+function setup(cv){
+  const dpr=window.devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;
+  cv.width=w*dpr;cv.height=h*dpr;const c=cv.getContext("2d");c.scale(dpr,dpr);return{c,w,h};
+}
+const col=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+function charts(){
+  if(!data)return;
+  const st=data.state,P=st.prices;
+  {const{c,w,h}=setup($("#cv")),n=Math.max(P.length-1,1),mn=Math.min(...P),mx=Math.max(...P),rg=(mx-mn)||1;
+    const X=i=>i/n*w,Y=p=>h-8-(p-mn)/rg*(h-16);
+    let wi=st.times.findIndex(t=>t>st.warmEnd);if(wi<0)wi=P.length;wi=Math.max(wi-1,0);
+    const seg=(a,b,cl)=>{if(b<=a)return;c.strokeStyle=cl;c.lineWidth=2;c.beginPath();for(let i=a;i<=b;i++)i===a?c.moveTo(X(i),Y(P[i])):c.lineTo(X(i),Y(P[i]));c.stroke()};
+    seg(0,wi,col("--muted"));seg(wi,P.length-1,col("--torch"));
+    if(wi>0){c.setLineDash([4,4]);c.strokeStyle=col("--muted");c.lineWidth=1;c.beginPath();c.moveTo(X(wi),0);c.lineTo(X(wi),h);c.stroke();c.setLineDash([])}
+    c.fillStyle=col("--muted");c.font="11px system-ui";c.fillText("$"+Math.round(mx).toLocaleString(),4,12);c.fillText("$"+Math.round(mn).toLocaleString(),4,h-2);}
+  {const H=st.hist,{c,w,h}=setup($("#cv2"));
+    if(H.length<2){c.fillStyle=col("--muted");c.font="13px system-ui";c.fillText("Builds up as live candles come in.",8,24);return}
+    const vals=H.flatMap(r=>r.slice(1)),mn=Math.min(0,...vals),mx=Math.max(0,...vals),rg=(mx-mn)||1,n=H.length-1;
+    const X=i=>i/n*w,Y=v=>h-8-(v-mn)/rg*(h-16);
+    c.strokeStyle=col("--line");c.lineWidth=1;c.beginPath();c.moveTo(0,Y(0));c.lineTo(w,Y(0));c.stroke();
+    [[4,"--bad"],[3,"--ok"],[2,"--muted"],[1,"--blue"]].forEach(([k,v])=>{c.strokeStyle=col(v);c.lineWidth=k===1?2.5:1.75;c.beginPath();H.forEach((r,i)=>i?c.lineTo(X(i),Y(r[k])):c.moveTo(X(i),Y(r[k])));c.stroke()});
+    c.fillStyle=col("--muted");c.font="11px system-ui";c.fillText(pc(mx),4,12);c.fillText(pc(mn),4,h-2);}
+}
+
+window.addEventListener("resize",charts);
+load();setInterval(load,60000);
+</script>
+</body>
+</html>
