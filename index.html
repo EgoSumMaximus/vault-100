@@ -57,9 +57,9 @@ tr.dead td{opacity:.55}
 </head>
 <body>
 <main>
-  <h1>The Vault 100: live</h1>
-  <p class="sub" id="sub">One hundred independent trading agents, plus a Buy and Hold benchmark. Every 15 minutes each agent reads the Bitcoin market through four analysts (trend, momentum, breakout, reversion), trusts the ones that have been right lately, and decides for itself: buy, short, or stay out. Each starts with a fake $50 and can go all in with leverage.</p>
-  <p class="warn"><b>How to read this.</b> With leverage and 100 agents, some will escape by luck alone. Rows are risk levels, from Timid (at most a third of its money in play) to All-in (its full $50 at the maximum leverage). An agent only matters if it beats Buy and Hold and keeps doing it over days, not hours.</p>
+  <h1>The Vault 100: Generation <span id="gen">2</span></h1>
+  <p class="sub" id="sub">One hundred trading agents and a Buy and Hold benchmark, paper trading Bitcoin every 15 minutes. Generation 2 was bred from Generation 1’s winners and tested on two years of past prices before going live.</p>
+  <p class="warn"><b>How to read this.</b> Three groups trade side by side: <b>70 bred</b> from Generation 1’s winners on the new rules, <b>20 brand-new random</b> agents on the same rules, and <b>10 Generation 1 agents carried over unchanged</b>. Breeding only counts if the bred agents beat both the random newcomers and Buy and Hold, and keep doing it over days, not hours.</p>
 
   <div class="stat"><span class="live"><span class="dot" id="dot"></span><span id="s1">Loading…</span></span><span id="s2"></span></div>
   <div class="chart"><canvas id="cv" aria-label="Bitcoin price: warm-up history then live" role="img"></canvas>
@@ -67,19 +67,25 @@ tr.dead td{opacity:.55}
   <p class="msg" id="msg"></p>
 
   <div class="sumrow" id="sum"></div>
-  <p class="msg">“Beating it” means doing better than simply holding Bitcoin with the same $50.</p>
+  <p class="msg">“Beating it” means doing better than simply holding Bitcoin with the same $50. Group figures are averages.</p>
 
   <h2>Returns over time</h2>
   <div class="chart"><canvas id="cv2" aria-label="Buy and Hold, median bot and best bot returns over time" role="img"></canvas>
     <div class="legend"><span><i style="background:var(--blue)"></i>Buy and Hold</span><span><i style="background:var(--muted)"></i>Median bot</span><span><i style="background:var(--ok)"></i>Best bot</span><span><i style="background:var(--bad)"></i>Worst bot</span></div></div>
 
   <h2>The grid</h2>
-  <p class="msg">One row per risk level, one cell per agent. Green means up, red means down. Each cell shows the agent’s current position (L = long, S = short, with leverage) and the analyst it trusts most.</p>
+  <p class="msg">Bred agents are ordered by their history score (Bred 1 scored best). Each cell shows the agent’s parents, its current position (L = long, S = short, with leverage) and the analyst it leans on most. Hover a cell for its analysts, leverage and stops.</p>
   <div class="scroll gscroll"><div id="gridwrap"></div></div>
 
   <h2>All bots, best first</h2>
-  <div class="scroll"><table id="all"><thead><tr><th>#</th><th>Bot</th><th>Value</th><th>Return</th><th>vs B&amp;H*</th><th>Worst dip</th><th>Trades</th><th>Position</th><th>Trusts</th><th>Status</th></tr></thead><tbody></tbody></table></div>
+  <div class="scroll"><table id="all"><thead><tr><th>#</th><th>Bot</th><th>Value</th><th>Return</th><th>vs B&amp;H*</th><th>Worst dip</th><th>Trades</th><th>Position</th><th>Leans on</th><th>Status</th></tr></thead><tbody></tbody></table></div>
   <p class="msg">* Return minus Buy and Hold's return.</p>
+
+  <h2>History test (before going live)</h2>
+  <p class="msg" id="histnote"></p>
+  <div class="scroll"><table id="hist"><thead><tr><th>Group</th><th></th><th>Score*</th><th>Return / week</th><th>vs B&amp;H</th><th>Worst dip</th><th>Escaped</th><th>Eliminated</th><th>Trades / week</th></tr></thead><tbody></tbody></table></div>
+  <p class="msg">* Average over one-week stretches of (return minus Buy and Hold) minus half the worst drawdown, in points; higher is better. “Unseen” weeks came after the weeks the agents were picked on. “Luck check” replays those weeks with the price moves shuffled, so there are no real trends to find: an agent with a real edge should do clearly worse there. Escaped and eliminated are the share of weeks.</p>
+  <p class="msg" id="parents"></p>
 
   <p class="foot">Prices come from Coinbase’s public BTC-USD data. Every trade is simulated with fake money and costs 0.15% for fees and slippage; borrowed money and shorts also cost about 10% a year. The bots trade on the server whenever a 15-minute candle closes, whether or not anyone has this page open. Past results don’t predict future ones, and nothing here is financial advice.</p>
 </main>
@@ -111,31 +117,47 @@ function draw(){
   const {state:st,defs,fams,note,now}=data;
   const bots=st.bots.map((b,i)=>({...b,def:defs[i]}));
   const bm=bots[0],bmR=ret(bm),field=bots.slice(1),R=field.map(ret).sort((a,b)=>a-b);
-  const adj=b=>ret(b)-bmR*b.def.size;
+  const adj=b=>ret(b)-bmR;
   const fresh=now-last(st.times)<3*st.gran;
   $("#dot").className="dot"+(fresh?" on":"");
-  $("#sub").textContent="One hundred independent trading agents, plus a Buy and Hold benchmark. Every 15 minutes each agent reads the Bitcoin market through four analysts (trend, momentum, breakout, reversion), trusts the ones that have been right lately, and decides for itself: buy, short, or stay out. Each starts with a fake $50 and can go all in at up to "+(st.lev||3)+"x leverage. Escape at +"+st.tgt+"% ($"+(START*(1+st.tgt/100)).toFixed(0)+"), eliminated at -"+st.los+"% ($"+(START*(1-st.los/100)).toFixed(0)+").";
+  $("#sub").textContent="One hundred trading agents and a Buy and Hold benchmark, paper trading Bitcoin every 15 minutes with a fake $50 each, long or short, with leverage. Generation "+(st.gen||2)+" was bred from the last generation’s winners and tested on two years of past prices before going live. Escape at +"+st.tgt+"% ($"+(START*(1+st.tgt/100)).toFixed(0)+"), eliminated at -"+st.los+"% ($"+(START*(1-st.los/100)).toFixed(0)+").";
   $("#s1").textContent=(fresh?"Live":"Waiting for data")+" · "+st.liveCount+" live candles traded since "+when(st.startedAt);
   $("#s2").textContent="BTC $"+Math.round(st.livePrice).toLocaleString()+" · last candle "+when(last(st.times)+st.gran);
   $("#msg").textContent=note||("Checked "+new Date(now*1000).toLocaleTimeString()+". This page refreshes every minute.");
 
-  const beat=field.filter(b=>adj(b)>0.0001).length,med=R[Math.floor(R.length/2)];
-    const box=(t,v,c)=>'<div class="sbox"><small>'+t+'</small><b class="'+(c||"")+'">'+v+'</b></div>';
-  $("#sum").innerHTML=box("Buy and Hold",pc(bmR),cls(bmR))+box("Bots beating it",beat+" of 100")+box("Median bot",pc(med),cls(med))+
-    box("Best / worst",pc(last(R))+" / "+pc(R[0]))+box("Escaped / eliminated",field.filter(b=>b.status==="escaped").length+" / "+field.filter(b=>b.status==="dead").length);
+  $("#gen").textContent=st.gen||2;
+  const box=(t,v,c)=>'<div class="sbox"><small>'+t+'</small><b class="'+(c||"")+'">'+v+'</b></div>';
+  const grp=G=>{const g=field.filter(b=>b.def.group===G),r=avg(g.map(ret));return box(G+" ("+g.length+") avg · "+g.filter(b=>adj(b)>0.0001).length+" beat B&amp;H",pc(r),cls(r))};
+  $("#sum").innerHTML=box("Buy and Hold",pc(bmR),cls(bmR))+grp("Bred")+grp("New")+grp("Carry-over")+
+    box("Escaped / eliminated",field.filter(b=>b.status==="escaped").length+" / "+field.filter(b=>b.status==="dead").length);
 
   const tint=r=>{const a=Math.min(1,Math.abs(r)/10)*0.55;return r>=0?"rgba(47,125,79,"+a+")":"rgba(179,57,47,"+a+")"};
   $("#gridwrap").innerHTML=fams.map(F=>{
     const g=field.filter(b=>b.def.fam===F),r=g.map(ret),nb=g.filter(b=>adj(b)>0.0001).length;
-    return '<div class="frow"><div class="fh"><b>'+esc(F)+'</b><span class="'+cls(avg(r))+'">avg '+pc(avg(r))+'</span><small>'+nb+' of 10 beat B&amp;H</small></div>'+
+    return '<div class="frow"><div class="fh"><b>'+esc(F)+'</b><span class="'+cls(avg(r))+'">avg '+pc(avg(r))+'</span><small>'+nb+' of '+g.length+' beat B&amp;H</small></div>'+
       g.map(b=>{const x=ret(b),st2=b.status==="escaped"?" escaped":b.status==="dead"?" dead":"";
-        return '<div class="cell'+st2+'" style="background:'+tint(x)+'" title="'+esc(b.def.name)+' · '+b.trades+' trades · conviction '+(b.conv||0)+'"><i>'+esc(b.def.s)+'</i><b>$'+b.equity.toFixed(2)+'</b><span>'+pc(x)+'</span><small>'+(st2?(b.status==="dead"?'out':'escaped'):posTxt(b)+(b.lead?' · '+esc(b.lead):''))+'</small></div>'}).join("")+'</div>'}).join("");
+        return '<div class="cell'+st2+'" style="background:'+tint(x)+'" title="'+esc(tip(b))+'"><i>'+esc(b.def.s)+'</i><b>$'+b.equity.toFixed(2)+'</b><span>'+pc(x)+'</span><small>'+(st2?(b.status==="dead"?'out':'escaped'):posTxt(b)+(b.lead?' · '+esc(b.lead):''))+'</small></div>'}).join("")+'</div>'}).join("");
 
   const order=[...field].sort((a,b)=>b.equity-a.equity);
   $("#all tbody").innerHTML='<tr class="bm"><td>–</td><td>Buy and Hold (benchmark)</td><td>$'+bm.equity.toFixed(2)+'</td><td>'+pc(bmR)+'</td><td>–</td><td>'+pc(bm.dd*100)+'</td><td>'+bm.trades+'</td><td>'+posTxt(bm)+'</td><td>–</td><td>Benchmark</td></tr>'+
     order.map((b,i)=>{const r=ret(b),v=adj(b);
-      return '<tr class="'+(b.status==="dead"?"dead":"")+'"><td>'+(i+1)+'</td><td>'+esc(b.def.name)+' <small style="color:var(--muted)">'+esc(b.def.fam)+'</small></td><td>$'+b.equity.toFixed(2)+'</td><td class="'+cls(r)+'">'+pc(r)+'</td><td class="'+cls(v)+'">'+(v>=0?"+":"")+v.toFixed(1)+'</td><td>'+pc(b.dd*100)+'</td><td>'+b.trades+'</td><td>'+posTxt(b)+'</td><td>'+esc(b.lead||'–')+'</td><td>'+(b.status==="escaped"?"Escaped · candle "+b.doneAt:b.status==="dead"?"Eliminated · candle "+b.doneAt:"Trapped")+'</td></tr>'}).join("");
+      return '<tr class="'+(b.status==="dead"?"dead":"")+'"><td>'+(i+1)+'</td><td title="'+esc(tip(b))+'">'+esc(b.def.name)+' <small style="color:var(--muted)">'+esc(b.def.s)+'</small></td><td>$'+b.equity.toFixed(2)+'</td><td class="'+cls(r)+'">'+pc(r)+'</td><td class="'+cls(v)+'">'+(v>=0?"+":"")+v.toFixed(1)+'</td><td>'+pc(b.dd*100)+'</td><td>'+b.trades+'</td><td>'+posTxt(b)+'</td><td>'+esc(b.lead||'–')+'</td><td>'+(b.status==="escaped"?"Escaped · candle "+b.doneAt:b.status==="dead"?"Eliminated · candle "+b.doneAt:"Trapped")+'</td></tr>'}).join("");
+  history(data.report);
   charts();
+}
+
+function tip(b){
+  const t=b.def.t;if(!t)return b.def.name;
+  return b.def.name+" · "+b.def.s+" · analysts: "+t.analysts.join(", ")+" · up to "+t.lev+"x · stop "+t.stop+"%"+
+    (t.trail?" · trailing stop "+t.trail+"%":"")+(t.minHold?" · holds at least "+t.minHold+" candles":"")+(t.level?" · Gen 1 level "+t.level:"")+" · "+b.trades+" trades";
+}
+
+function history(R){
+  if(!R){$("#histnote").textContent="No history test attached to this generation.";return}
+  $("#histnote").textContent="Generation "+R.generation+" was bred on "+R.bredOn+" and tested on "+R.data+": picked on "+R.weeks.training+" weeks, then judged on "+R.weeks.unseen+" later weeks it had never seen (from "+R.unseenFrom+").";
+  const rows=[["Unseen weeks",R.unseen],["Luck check",R.luck]],G=["Bred","New","Carry-over","Buy and Hold"];
+  $("#hist tbody").innerHTML=rows.map(([lab,T])=>G.map((g,i)=>{const x=T[g];return '<tr'+(g==="Buy and Hold"?' class="bm"':'')+'><td>'+(i?'':'<b>'+lab+'</b>')+'</td><td>'+g+(x.agents>1?' ('+x.agents+')':'')+'</td><td class="'+cls(x.score)+'">'+x.score.toFixed(2)+'</td><td class="'+cls(x.ret)+'">'+pc(x.ret)+'</td><td class="'+cls(x.vsBH)+'">'+(x.vsBH>=0?"+":"")+x.vsBH.toFixed(1)+'</td><td>'+x.dd.toFixed(1)+'%</td><td>'+x.escapes+'%</td><td>'+x.eliminations+'%</td><td>'+x.trades+'</td></tr>'}).join("")).join("");
+  $("#parents").textContent="Parents: "+R.parents.map(p=>"Agent "+p.agent+" ("+p.children+" children)").join(", ")+". Agents "+R.droppedSameCandle.join(" and ")+" sat out: their escapes came on the same candle as two other parents', so they counted as one bet. Bred agents had to trade "+R.activeBar+" to be picked.";
 }
 
 function setup(cv){
